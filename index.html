@@ -27,14 +27,14 @@ table.t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.6pt}
 .t td,.t th{border:.25mm solid #000;height:5.4mm;padding:0 1.3mm;text-align:right;vertical-align:middle;overflow:hidden;font-weight:bold;line-height:1.15}
 .t th{background:#a9c4f0;font-weight:bold}.t th.h{background:#8fb0e6;text-align:center;font-size:8.6pt}.t td.c{text-align:center}
 .t td.v{font-weight:normal;font-size:8pt}
-.cb{display:inline-block;width:2.6mm;height:2.6mm;border:.3mm solid #000;margin:0 1mm;vertical-align:-.3mm;position:relative}.cb.on::after{content:"✓";position:absolute;top:-1.4mm;left:0;right:0;bottom:0;font-size:9pt;line-height:1;text-align:center;font-style:normal}
+.cb{display:inline-block;width:3.3mm;height:3.3mm;border:.35mm solid #000;margin:0 1.2mm;vertical-align:-.6mm;position:relative;background:#fff;box-sizing:border-box}.cb.on{background:#12306b;border-color:#12306b}.cb svg{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
 .nt{height:29mm;border:.25mm solid #000;padding:1.5mm;font-size:8.5pt;white-space:pre-wrap}
 .ph2 td{padding:0;text-align:center}.ph2 img{width:100%;height:100%;object-fit:cover;display:block}
 .ph2 td.cap{height:10.6mm;color:#5b9bd5;font-size:9pt}.ph2 td.im{height:115mm}
 @page{size:A4;margin:0}
 @media print{body{background:#fff}.app{display:none}#rv{display:block!important}.pages{zoom:1!important;width:210mm}.pg{margin:0}.pg:last-child{page-break-after:auto}}
-</style><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script></head><body>
-<div class="app" id="app"></div><div id="rv"><div class="app" style="padding-bottom:0"><button class="s" id="back">← رجوع</button> <button id="xpdf">تصدير PDF</button> <span id="xst" style="font-size:12px;color:var(--mu)"></span></div><div class="pages" id="pages"></div></div>
+</style><script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script></head><body>
+<div class="app" id="app"></div><div id="rv"><div class="app" style="padding-bottom:0"><button class="s" id="back">← رجوع</button> <button id="xpdf">تصدير PDF</button> <button class="s" id="xprint">طباعة</button> <span id="xst" style="font-size:12px;color:var(--mu)"></span></div><div class="pages" id="pages"></div></div>
 <script>
 const LOGO="logo.png";
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -67,13 +67,13 @@ function cleanVal(k,v){if(v==null)return"";
  if(k=="aReg"||k=="aSrc"||k=="aNat"){const n=Number(v);return isFinite(n)&&String(v).trim()!==""?String(Math.round(n*100)/100):String(v).trim()}
  if(k=="permitDate"||k=="deedDate")return toHijri(v);
  if(typeof v=="number")return Number.isInteger(v)?v.toFixed(0):String(v);return String(v).trim()}
-function parseTx(aoa){const hdr=(aoa[0]||[]).map(h=>String(h==null?"":h).replace(/\s+/g," ").trim()),map={};
+function parseTx(aoa,excl){excl=excl||[];const hdr=(aoa[0]||[]).map(h=>String(h==null?"":h).replace(/\s+/g," ").trim()),map={};
  hdr.forEach((h,i)=>{let best=null;COLS.forEach(c=>{const ok=c[2]?h===c[1]:h.startsWith(c[1]);if(ok&&(!best||c[1].length>best[1].length))best=c});if(best&&!(best[0] in map))map[best[0]]=i});
  const out=[];let skipped=0;
  if(!("txn" in map))return{rows:[],skipped:0,map,error:"لم أجد عموداً باسم «رقم المعاملة» في الصف الأول"};
  for(let r=1;r<aoa.length;r++){const row=aoa[r]||[],g=k=>k in map?row[map[k]]:"";const txn=cleanVal("txn",g("txn")).replace(/\D/g,"");
   if(!txn){if(row.some(x=>x!==""&&x!=null))skipped++;continue}
-  const d={};Object.keys(map).forEach(k=>{if(k=="txn"||k=="x"||k=="y")return;d[k]=cleanVal(k,g(k))});
+  const d={};Object.keys(map).forEach(k=>{if(k=="txn"||k=="x"||k=="y"||excl.includes(k))return;d[k]=cleanVal(k,g(k))});
   const lat=parseFloat(g("y")),lng=parseFloat(g("x"));if(isFinite(lat)&&isFinite(lng)){d.lat=lat;d.lng=lng}
   out.push({txn,data:d})}
  return{rows:out,skipped,map}}
@@ -91,13 +91,13 @@ function fillTx(noFill){const r=cur,st=$("#txst");if(!st)return;const key=String
  r.txOk=true;st.style.color="#1b7a3a";st.textContent="✓ تم جلب بيانات المعاملة تلقائياً";lockTx(t)}
 const hav=(a,b,c,d)=>{const R=6371000,t=x=>x*Math.PI/180,dl=t(c-a),dg=t(d-b),q=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(q))};
 const distTxt=r=>{if(user.role=="surveyor"||!r.gps||r.data.siteLat==null)return"";const m=hav(+r.gps.lat,+r.gps.lng,+r.data.siteLat,+r.data.siteLng);return isFinite(m)?" | المسافة عن موقع المعاملة: "+(m<1000?Math.round(m)+" م":(m/1000).toFixed(1)+" كم"):""};
-function imp(){$("#main").innerHTML=`<div class="card"><h3>استيراد بيانات المعاملات من Excel</h3><p style="font-size:13px;color:var(--mu)">اختر ملف Excel (.xlsx) يحتوي في صفه الأول أسماء الأعمدة، ويجب أن يوجد عمود «رقم المعاملة». المعاملات الموجودة تُحدَّث والجديدة تُضاف، ولا تتأثر المعاينات السابقة.</p><input type="file" id="xf" accept=".xlsx,.xls"><div id="ist" style="margin-top:10px"></div><p style="font-size:13px">عدد المعاملات المحفوظة حالياً: <b id="txc">${Object.keys(TX).length}</b></p></div>`;
+function imp(){$("#main").innerHTML=`<div class="card"><h3>استيراد بيانات المعاملات من Excel</h3><p style="font-size:13px;color:var(--mu)">اختر ملف Excel (.xlsx) يحتوي في صفه الأول أسماء الأعمدة، ويجب أن يوجد عمود «رقم المعاملة». المعاملات الموجودة تُحدَّث والجديدة تُضاف، ولا تتأثر المعاينات السابقة.</p><label style="display:block;margin:6px 0"><input type="checkbox" id="xph" checked> لا تحفظ أرقام الجوالات (يدخلها المساح عند الحاجة)</label><label style="display:block;margin:6px 0"><input type="checkbox" id="xow"> لا تحفظ أسماء الملاك</label><input type="file" id="xf" accept=".xlsx,.xls"><div id="ist" style="margin-top:10px"></div><p style="font-size:13px">عدد المعاملات المحفوظة حالياً: <b id="txc">${Object.keys(TX).length}</b></p></div>`;
  $("#xf").onchange=async e=>{const f=e.target.files[0];if(!f)return;const st=$("#ist");st.textContent="جارٍ قراءة الملف…";
-  try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});const ws=wb.Sheets[wb.SheetNames[0]];const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""});const res=parseTx(aoa);
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});const ws=wb.Sheets[wb.SheetNames[0]];const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""});const EX=()=>[...($("#xph").checked?["phone"]:[]),...($("#xow").checked?["owner"]:[])];const res=parseTx(aoa,EX());
    if(res.error){st.textContent=res.error;st.style.color="#b3261e";return}
    const found=Object.keys(res.map).length,ex=res.rows[0];
    st.innerHTML=`تمت قراءة <b>${res.rows.length}</b> معاملة (أعمدة معروفة: ${found})${res.skipped?"، وتخطيت "+res.skipped+" صفاً بلا رقم معاملة":""}.<br>مثال: ${esc(ex.txn)} – ${esc(ex.data.owner)} – تاريخ التصريح ${esc(ex.data.permitDate)}<br><button id="ok" style="margin-top:8px">حفظ ${res.rows.length} معاملة</button>`;
-   $("#ok").onclick=async()=>{$("#ok").disabled=true;let n=0;try{for(let i=0;i<res.rows.length;i+=100){const b=res.rows.slice(i,i+100).map(r=>({txn:r.txn,data:r.data,updated_at:new Date().toISOString()}));const {error}=await sb.from("transactions").upsert(b,{onConflict:"txn"});if(error)throw error;n+=b.length;st.firstChild.textContent="جارٍ الحفظ… "+n+" / "+res.rows.length}
+   $("#ok").onclick=async()=>{$("#ok").disabled=true;let n=0;res.rows=parseTx(aoa,EX()).rows;try{for(let i=0;i<res.rows.length;i+=100){const b=res.rows.slice(i,i+100).map(r=>({txn:r.txn,data:r.data,updated_at:new Date().toISOString()}));const {error}=await sb.from("transactions").upsert(b,{onConflict:"txn"});if(error)throw error;n+=b.length;st.firstChild.textContent="جارٍ الحفظ… "+n+" / "+res.rows.length}
      await loadTx();$("#txc").textContent=Object.keys(TX).length;st.innerHTML="✓ تم حفظ "+n+" معاملة بنجاح";st.style.color="#1b7a3a"}catch(err){st.textContent="تعذر الحفظ: "+(err.message||err)+(n?" (حُفظ "+n+" قبل الخطأ)":"");st.style.color="#b3261e"}}}
   catch(err){st.textContent="تعذر قراءة الملف: "+(err.message||err);st.style.color="#b3261e"}}}
 const PK="jed_pending",pend=()=>{try{return JSON.parse(localStorage.getItem(PK)||"{}")}catch{return{}}},
@@ -163,7 +163,7 @@ function list(){const base=user.role=="surveyor"?recs.filter(r=>r.sid==user.id):
 function dash(){const c=s=>recs.filter(r=>r.status==s).length,by={};recs.forEach(r=>{const k=r.name||r.data.surveyor||"—";by[k]=(by[k]||0)+1});
  $("#main").innerHTML=`<div class="card"><h3>لوحة المشرف</h3><div class="g2">${Object.keys(ST).map(s=>`<div class="card" style="text-align:center"><div style="font-size:26px;font-weight:bold">${c(s)}</div>${ST[s]}</div>`).join("")}</div><p>الإجمالي: ${recs.length}</p><h3>حسب المساح</h3>${Object.entries(by).map(([k,v])=>`<div>${esc(k)}: ${v}</div>`).join("")||"—"}</div>`}
 /* ===== بناء التقرير ===== */
-const cb=o=>`<i class="cb${o?" on":""}"></i>`,E=esc;
+const cb=o=>`<i class="cb${o?" on":""}">${o?'<svg viewBox="0 0 10 10"><path d="M1.9 5.3 4.1 7.6 8.2 2.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>':""}</i>`,E=esc;
 const D=v=>v?E(v)+" هـ":"&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;١٤٤هـ";
 const CR=`<svg class="cr" viewBox="0 0 952 1233" preserveAspectRatio="none"><polygon points="692,0 952,0 952,125" fill="#2b1f6e"/><polygon points="805,0 952,0 952,100" fill="#1d4a8a"/><polygon points="0,1168 0,1233 78,1233" fill="#1d4a8a"/><polygon points="78,1233 140,1190 192,1233" fill="#2b1f6e"/></svg><img class="lg" src="${LOGO}">`;
 function report(r){const v=(k)=>E(r[k]||""),R=r.ret||{},Fl=r.fl||{},qq=r.q||[];
@@ -191,9 +191,9 @@ return p1+p2}
 function show(r){shown=r;$("#pages").innerHTML=report(r);$("#app").style.display="none";$("#rv").style.display="block";$("#pages").style.zoom=Math.min(1,(innerWidth-8)/(210*3.7795));scrollTo(0,0)}
 async function exportPdf(){const st=$("#xst"),b=$("#xpdf"),P=$("#pages");if(!shown)return;b.disabled=true;st.textContent="جارٍ إنشاء الملف…";const z=P.style.zoom;P.style.zoom="1";scrollTo(0,0);
  try{await new Promise(r=>setTimeout(r,400));const pdf=new jspdf.jsPDF({unit:"mm",format:"a4",orientation:"portrait"});const pg=P.querySelectorAll(".pg");
- for(let i=0;i<pg.length;i++){const c=await html2canvas(pg[i],{scale:2.5,backgroundColor:"#ffffff",useCORS:true,scrollX:0,scrollY:0});if(i)pdf.addPage("a4","portrait");pdf.addImage(c.toDataURL("image/jpeg",.95),"JPEG",0,0,210,297)}
+ for(let i=0;i<pg.length;i++){const o={pixelRatio:2.2,backgroundColor:"#ffffff",quality:.95};await htmlToImage.toJpeg(pg[i],o);const u=await htmlToImage.toJpeg(pg[i],o);if(i)pdf.addPage("a4","portrait");pdf.addImage(u,"JPEG",0,0,210,297)}
  pdf.save("occupancy-"+(String(shown.txn||"report").replace(/[^A-Za-z0-9_-]/g,"")||"report")+".pdf");st.textContent="تم"}catch(e){st.textContent="تعذر إنشاء PDF"}finally{P.style.zoom=z;b.disabled=false}}
-$("#xpdf").onclick=exportPdf;$("#back").onclick=()=>{$("#rv").style.display="none";$("#app").style.display=""};
+$("#xpdf").onclick=exportPdf;$("#xprint").onclick=()=>window.print();$("#back").onclick=()=>{$("#rv").style.display="none";$("#app").style.display=""};
 addEventListener("online",async()=>{if(user){await sync();await load();if(tab=="list")render()}});
 if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js"));
 boot();
