@@ -45,10 +45,61 @@ const RET=[["n","شمال"],["e","شرق"],["w","غرب"],["s","جنوب"]];
 const FL=[["b","بدروم"],["p","طابق مواقف"],["g","طابق أرضي"],["m","طابق ميزانين"],["f","طابق أول"],["r","طابق متكرر"],["a","ملحق علوي"]];
 const QS=["هل عدد الأدوار مطابق","هل تم تهيئة المواقف الداخلية والخارجية","هل تم تشطيب الواجهات الخارجية (تركيب الشبابيك والأبواب ...إلخ)","هل ألوان الواجهات متوافقة مع الواجهات المعتمدة في الترخيص","هل تم الانتهاء من بيت الدرج والمصعد والممرات","هل تم تركيب عدادات الكهرباء للموقع","عدم وجود مظلات أو هناجر خارج حدود الملكية"];
 const PH=["الواجهة الأمامية توضح عدد الأدوار","الواجهة الجانبية توضح الملحق العلوي","مدخل المبنى مع الرصيف الخارجي ( رامب الدخول )","التشطيبات الداخلية للمبنى"];
-const F=[["owner","اسم المالك"],["office","اسم المكتب الهندسي المفوض"],["phone","رقم الجوال","tel"],["txn","رقم المعاملة"],["permit","رقم تصريح البناء (بلدي)"],["permitDate","تاريخ تصريح البناء (هجري) 1447/01/01"],["deed","رقم الصك"],["deedDate","تاريخ الصك (هجري)"],["plan","رقم المخطط"],["parcel","رقم القطعة"],["muni","البلدية"],["dist","الحي"],["street","الشارع"],["aSrc","مساحة الأرض حسب الصك"],["aNat","مساحة الأرض حسب الطبيعة"],["aReg","مساحة الأرض حسب التنظيم"]];
+const F=[["txn","رقم المعاملة","tel"],["owner","اسم المالك"],["office","اسم المكتب الهندسي المفوض"],["phone","رقم الجوال","tel"],["permit","رقم تصريح البناء (بلدي)"],["permitDate","تاريخ تصريح البناء (هجري) 1447/01/01"],["deed","رقم الصك"],["deedDate","تاريخ الصك (هجري)"],["plan","رقم المخطط"],["parcel","رقم القطعة"],["muni","البلدية"],["dist","الحي"],["street","الشارع"],["aSrc","مساحة الأرض حسب الصك"],["aNat","مساحة الأرض حسب الطبيعة"],["aReg","مساحة الأرض حسب التنظيم"]];
 
 const sb=supabase.createClient("https://yismrtopucprbrunlrbu.supabase.co","sb_publishable_gfnLBMGiJvFu3kEmdDxLfw_akTkl6fX");
 let user=null,recs=[],cur=null,tab="new",q="",shown=null;
+
+let TX={};
+const TXK=["owner","office","phone","permit","permitDate","deed","deedDate","plan","parcel","muni","dist","street","aSrc","aNat","aReg","type"];
+const COLS=[["muni","البلدية"],["permit","رقم الرخصة"],["decision","رقم القرار المساحي"],["permitDate","تاريخ تصريح البناء"],["txn","رقم المعاملة"],["owner","اسم المالك"],["phone","رقم الجوال"],["dist","الحي"],["street","اسم الشارع"],["x","X",1],["y","Y",1],["plan","رقم المخطط"],["parcel","رقم القطعة"],["aReg","مساحة الأرض حسب التنظيم"],["aSrc","مساحة الأرض حسب الصك"],["aNat","مساحة الأرض حسب الطبيعة"],["deed","رقم الصك"],["deedDate","تاريخ الصك"],["type","نوع العقار"],["office","اسم المكتب الهندسي المفوض"]];
+const HF=new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"UTC"});
+function toHijri(v){if(v===""||v==null)return"";let d=null;
+ if(typeof v=="number")d=new Date(Math.round((v-25569)*864e5));
+ else{const s=String(v).trim();let m=s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if(m&&+m[1]>=1300&&+m[1]<1600)return m[1]+"/"+m[2].padStart(2,"0")+"/"+m[3].padStart(2,"0");
+  if(m&&+m[1]>=1900)d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],12));
+  else{m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;d=new Date(Date.UTC(y,+m[1]-1,+m[2],12))}}}
+ if(!d||isNaN(d))return String(v);
+ const o={};HF.formatToParts(d).forEach(p=>o[p.type]=p.value);return o.year+"/"+o.month+"/"+o.day}
+function cleanVal(k,v){if(v==null)return"";
+ if(k=="phone"){const d=String(v).replace(/\D/g,"");return d.length==9&&d[0]=="5"?"0"+d:d}
+ if(k=="aReg"||k=="aSrc"||k=="aNat"){const n=Number(v);return isFinite(n)&&String(v).trim()!==""?String(Math.round(n*100)/100):String(v).trim()}
+ if(k=="permitDate"||k=="deedDate")return toHijri(v);
+ if(typeof v=="number")return Number.isInteger(v)?v.toFixed(0):String(v);return String(v).trim()}
+function parseTx(aoa){const hdr=(aoa[0]||[]).map(h=>String(h==null?"":h).replace(/\s+/g," ").trim()),map={};
+ hdr.forEach((h,i)=>{let best=null;COLS.forEach(c=>{const ok=c[2]?h===c[1]:h.startsWith(c[1]);if(ok&&(!best||c[1].length>best[1].length))best=c});if(best&&!(best[0] in map))map[best[0]]=i});
+ const out=[];let skipped=0;
+ if(!("txn" in map))return{rows:[],skipped:0,map,error:"لم أجد عموداً باسم «رقم المعاملة» في الصف الأول"};
+ for(let r=1;r<aoa.length;r++){const row=aoa[r]||[],g=k=>k in map?row[map[k]]:"";const txn=cleanVal("txn",g("txn")).replace(/\D/g,"");
+  if(!txn){if(row.some(x=>x!==""&&x!=null))skipped++;continue}
+  const d={};Object.keys(map).forEach(k=>{if(k=="txn"||k=="x"||k=="y")return;d[k]=cleanVal(k,g(k))});
+  const lat=parseFloat(g("y")),lng=parseFloat(g("x"));if(isFinite(lat)&&isFinite(lng)){d.lat=lat;d.lng=lng}
+  out.push({txn,data:d})}
+ return{rows:out,skipped,map}}
+async function loadTx(){try{const all={};let from=0;for(;;){const {data,error}=await sb.from("transactions").select("txn,data").order("txn").range(from,from+999);if(error)throw error;(data||[]).forEach(r=>all[r.txn]=r.data);if(!data||data.length<1000)break;from+=1000}
+ TX=all;try{localStorage.setItem("jed_tx",JSON.stringify(all))}catch{}}catch(e){try{TX=JSON.parse(localStorage.getItem("jed_tx")||"{}")}catch{TX={}}}}
+function lockTx(t){document.querySelectorAll("[data-k]").forEach(el=>{const k=el.dataset.k;if(TXK.includes(k))el.readOnly=!!(t&&user.role=="surveyor"&&t[k]!==undefined&&t[k]!=="")})}
+function fillTx(noFill){const r=cur,st=$("#txst");if(!st)return;const key=String(r.txn||"").replace(/\D/g,""),t=key?TX[key]:null;
+ if(!key){st.textContent="";lockTx(null);return}
+ if(!t){st.style.color="#b3261e";st.textContent=Object.keys(TX).length?"⚠ رقم المعاملة غير موجود في البيانات المرفوعة – أدخل البيانات يدوياً":"لم تُرفع بيانات المعاملات بعد – أدخل البيانات يدوياً";
+  if(r.txOk&&!noFill){TXK.forEach(k=>{r[k]="";const el=document.querySelector('[data-k="'+k+'"]');if(el)el.value=""})}
+  r.txOk=false;lockTx(null);return}
+ if(!noFill){TXK.forEach(k=>{if(t[k]!==undefined&&t[k]!==""){r[k]=t[k];const el=document.querySelector('[data-k="'+k+'"]');if(el)el.value=t[k]}});
+  r.siteLat=t.lat;r.siteLng=t.lng;r.decision=t.decision;
+  if(t.type&&TYPES.includes(t.type)){const el=document.querySelector('[data-k="type"]');if(el)el.value=t.type}}
+ r.txOk=true;st.style.color="#1b7a3a";st.textContent="✓ تم جلب بيانات المعاملة تلقائياً";lockTx(t)}
+const hav=(a,b,c,d)=>{const R=6371000,t=x=>x*Math.PI/180,dl=t(c-a),dg=t(d-b),q=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(q))};
+const distTxt=r=>{if(user.role=="surveyor"||!r.gps||r.data.siteLat==null)return"";const m=hav(+r.gps.lat,+r.gps.lng,+r.data.siteLat,+r.data.siteLng);return isFinite(m)?" | المسافة عن موقع المعاملة: "+(m<1000?Math.round(m)+" م":(m/1000).toFixed(1)+" كم"):""};
+function imp(){$("#main").innerHTML=`<div class="card"><h3>استيراد بيانات المعاملات من Excel</h3><p style="font-size:13px;color:var(--mu)">اختر ملف Excel (.xlsx) يحتوي في صفه الأول أسماء الأعمدة، ويجب أن يوجد عمود «رقم المعاملة». المعاملات الموجودة تُحدَّث والجديدة تُضاف، ولا تتأثر المعاينات السابقة.</p><input type="file" id="xf" accept=".xlsx,.xls"><div id="ist" style="margin-top:10px"></div><p style="font-size:13px">عدد المعاملات المحفوظة حالياً: <b id="txc">${Object.keys(TX).length}</b></p></div>`;
+ $("#xf").onchange=async e=>{const f=e.target.files[0];if(!f)return;const st=$("#ist");st.textContent="جارٍ قراءة الملف…";
+  try{const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});const ws=wb.Sheets[wb.SheetNames[0]];const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""});const res=parseTx(aoa);
+   if(res.error){st.textContent=res.error;st.style.color="#b3261e";return}
+   const found=Object.keys(res.map).length,ex=res.rows[0];
+   st.innerHTML=`تمت قراءة <b>${res.rows.length}</b> معاملة (أعمدة معروفة: ${found})${res.skipped?"، وتخطيت "+res.skipped+" صفاً بلا رقم معاملة":""}.<br>مثال: ${esc(ex.txn)} – ${esc(ex.data.owner)} – تاريخ التصريح ${esc(ex.data.permitDate)}<br><button id="ok" style="margin-top:8px">حفظ ${res.rows.length} معاملة</button>`;
+   $("#ok").onclick=async()=>{$("#ok").disabled=true;let n=0;try{for(let i=0;i<res.rows.length;i+=100){const b=res.rows.slice(i,i+100).map(r=>({txn:r.txn,data:r.data,updated_at:new Date().toISOString()}));const {error}=await sb.from("transactions").upsert(b,{onConflict:"txn"});if(error)throw error;n+=b.length;st.firstChild.textContent="جارٍ الحفظ… "+n+" / "+res.rows.length}
+     await loadTx();$("#txc").textContent=Object.keys(TX).length;st.innerHTML="✓ تم حفظ "+n+" معاملة بنجاح";st.style.color="#1b7a3a"}catch(err){st.textContent="تعذر الحفظ: "+(err.message||err)+(n?" (حُفظ "+n+" قبل الخطأ)":"");st.style.color="#b3261e"}}}
+  catch(err){st.textContent="تعذر قراءة الملف: "+(err.message||err);st.style.color="#b3261e"}}}
 const PK="jed_pending",pend=()=>{try{return JSON.parse(localStorage.getItem(PK)||"{}")}catch{return{}}},
 setPend=p=>{try{localStorage.setItem(PK,JSON.stringify(p));return true}catch{alert("مساحة التخزين المحلية ممتلئة، اتصل بالإنترنت للمزامنة");return false}};
 function setp(o,p,v){const a=p.split(".");while(a.length>1){const k=a.shift();o=o[k]??={}}o[a[0]]=v}
@@ -62,19 +113,19 @@ async function load(){const {data}=await sb.from("inspections").select("*,profil
 async function full(r){const d={...r.data,id:r.id,status:r.status,gps:r.gps,sid:r.sid};d.photos=await Promise.all([0,1,2,3].map(async i=>{const x=(d.photos||[])[i];if(!x||x.startsWith("data:"))return x||"";const {data}=await sb.storage.from("photos").download(x);return data?await toUrl(data):""}));return d}
 async function boot(){const {data:{session}}=await sb.auth.getSession();if(!session)return login();
  const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id).single();user={id:session.user.id,name:(p&&p.name)||session.user.email,role:(p&&p.role)||"surveyor"};
- $("#app").innerHTML="<p>جارٍ التحميل…</p>";await sync();await load();render()}
+ $("#app").innerHTML="<p>جارٍ التحميل…</p>";await sync();await load();await loadTx();render()}
 function login(){$("#app").innerHTML=`<div class="card"><img src="${LOGO}" style="height:60px;background:#fff;border-radius:6px"><h3>تسجيل الدخول – إدارة الإشراف على أعمال البناء</h3><label class="f">البريد الإلكتروني<input type="text" id="em" autocapitalize="none" autocorrect="off" inputmode="email"></label><label class="f">كلمة المرور<input type="password" id="pw" autocapitalize="none" autocorrect="off"></label><button id="go">دخول</button><p id="msg"></p></div>`;
  $("#go").onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});if(error){$("#msg").textContent="تعذر الدخول: "+(error.message||"")+" ["+(error.status||error.name||"")+"]"}else boot()}}
 function render(){if(!user)return login();
- const t=[["new","معاينة جديدة"],["list","السجل"]];if(user.role!="surveyor")t.push(["dash","لوحة المشرف"]);
+ const t=[["new","معاينة جديدة"],["list","السجل"]];if(user.role!="surveyor"){t.push(["imp","استيراد المعاملات"]);t.push(["dash","لوحة المشرف"])}
  $("#app").innerHTML=`<div class="top"><img src="${LOGO}"><b>معاينة شهادات الإشغال<br><span style="font-weight:normal;font-size:12px;color:var(--mu)">${esc(user.name)} – ${ROLES[user.role]}${navigator.onLine?"":" (بدون اتصال)"}</span></b><button class="s" id="lo">خروج</button></div><div class="tabs">${t.map(x=>`<button class="${tab==x[0]?"":"s"}" data-t="${x[0]}">${x[1]}</button>`).join("")}</div><div id="main"></div>`;
  $("#lo").onclick=async()=>{await sb.auth.signOut();user=null;login()};
  document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{tab=b.dataset.t;if(tab=="new")cur=blank();render()});
- tab=="new"?form():tab=="list"?list():dash()}
+ tab=="new"?form():tab=="list"?list():tab=="imp"?imp():dash()}
 const rad=(n,k,v,l,c)=>`<label><input type="radio" name="${n}" data-k="${k}" value="${v}" ${c==v?"checked":""}> ${l}</label>`;
 function form(){if(!cur)cur=blank();const r=cur;
 const sec=(t,b)=>`<div class="card"><h3>${t}</h3>${b}</div>`;
-let h=sec("1) بيانات العقار والمعاملة",`<div class="g2">${F.map(f=>`<label class="f">${f[1]}<input type="${f[2]||"text"}" data-k="${f[0]}" value="${esc(r[f[0]])}"></label>`).join("")}</div><label class="f">نوع العقار<select data-k="type"><option value="">اختر…</option>${TYPES.map(x=>`<option ${r.type==x?"selected":""}>${x}</option>`).join("")}</select></label><label class="f ${r.type=="أخرى"?"":"hide"}" id="oth">حدد النوع<input type="text" data-k="typeOther" value="${esc(r.typeOther)}"></label>`);
+let h=sec("1) بيانات العقار والمعاملة",`<div id="txst" style="font-size:13px;margin-bottom:6px"></div><div class="g2">${F.map(f=>`<label class="f">${f[1]}<input type="${f[2]||"text"}" data-k="${f[0]}" value="${esc(r[f[0]])}"></label>`).join("")}</div><label class="f">نوع العقار<select data-k="type"><option value="">اختر…</option>${TYPES.map(x=>`<option ${r.type==x?"selected":""}>${x}</option>`).join("")}</select></label><label class="f ${r.type=="أخرى"?"":"hide"}" id="oth">حدد النوع<input type="text" data-k="typeOther" value="${esc(r.typeOther)}"></label>`);
 const rows=(L,P)=>L.map(([k,n])=>`<div class="it"><b>${n}</b><div class="rd">${rad(P+k,P+"."+k+".v","ok","مطابق",(r[P][k]||{}).v)}${rad(P+k,P+"."+k+".v","no","غير مطابق",(r[P][k]||{}).v)}</div><input type="text" placeholder="ملاحظات" data-k="${P}.${k}.n" value="${esc((r[P][k]||{}).n)}"></div>`).join("");
 h+=sec("2) الارتدادات",rows(RET,"ret"));
 h+=sec("3) دراسة الموقع حسب الرخصة والخرائط المعتمدة من واقع الطبيعة",rows(FL,"fl")+`<div class="it rd" style="display:grid;gap:6px">${rad("vd","verdict","ok","المبنى مستوفي بعد مطابقة الرخصة والخرائط المعتمدة",r.verdict)}${rad("vd","verdict","no","المبنى غير مستوفي بعد مطابقة الرخصة والخرائط المعتمدة",r.verdict)}</div>`);
@@ -84,9 +135,9 @@ h+=sec("6) المساح",`<label class="f">اسم المساح<input type="text"
 h+=sec("7) الصور الفوتوغرافية للمبنى",`<div class="g2">${PH.map((x,i)=>`<div><div style="font-size:12px;margin-bottom:3px">${x}</div><label class="ph" id="p${i}">${r.photos[i]?`<img src="${r.photos[i]}">`:"التقاط / اختيار صورة"}<input type="file" accept="image/*" data-p="${i}" class="hide"></label></div>`).join("")}</div><div class="row" style="margin-top:8px"><span style="font-size:12px;color:var(--mu)">الكاميرا أو المعرض يظهران عند الضغط على الخانة.</span></div>`);
 h+=`<div class="row"><button id="sd" class="s">حفظ كمسودة</button><button id="sn">حفظ وإرسال</button><button id="pv" class="s">معاينة التقرير</button><button id="xp">تصدير PDF</button></div>`;
 $("#main").innerHTML=h;
-$("#main").oninput=$("#main").onchange=e=>{const k=e.target.dataset.k;if(!k)return;setp(cur,k,e.target.value);if(k=="type")$("#oth").classList.toggle("hide",e.target.value!="أخرى")};
+$("#main").oninput=$("#main").onchange=e=>{const k=e.target.dataset.k;if(!k)return;setp(cur,k,e.target.value);if(k=="type")$("#oth").classList.toggle("hide",e.target.value!="أخرى");if(k=="txn")fillTx(false)};
 document.querySelectorAll("[data-p]").forEach(i=>i.onchange=()=>pic(i));
-sign();
+sign();fillTx(true);
 $("#sd").onclick=()=>commit("draft");$("#sn").onclick=()=>{if(!cur.txn){alert("أدخل رقم المعاملة");return}commit("sent")};$("#pv").onclick=()=>show(cur);$("#xp").onclick=()=>{show(cur);exportPdf()}}
 function pic(i){const f=i.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),s=Math.min(1,900/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);const n=+i.dataset.p;cur.photos[n]=c.toDataURL("image/jpeg",.7);$("#p"+n).innerHTML=`<img src="${cur.photos[n]}">`;$("#p"+n).appendChild(i)};im.src=URL.createObjectURL(f)}
 function sign(){const c=$("#sg"),x=c.getContext("2d");x.lineWidth=3;x.lineCap="round";x.strokeStyle="#000";let d=0;
@@ -99,7 +150,7 @@ function commit(s){const go=async g=>{if(g)cur.gps=g;cur.status=s;cur.sid=cur.si
  if(navigator.onLine){await sync()}await load();alert(pend()[cur.id]?"حُفظت محلياً وستُزامن عند عودة الاتصال":(s=="draft"?"تم حفظ المسودة":"تم الحفظ والإرسال"));cur=null;tab="list";render()};
  if(cur.gps)return go();navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>go({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:new Date().toISOString()}),()=>go(),{timeout:5000}):go()}
 function list(){const base=user.role=="surveyor"?recs.filter(r=>r.sid==user.id):recs;const L=base.filter(r=>!q||[r.data.txn,r.data.permit,r.data.parcel,r.data.owner].some(v=>String(v||"").includes(q)));
- $("#main").innerHTML=`<input type="text" id="sq" placeholder="بحث برقم المعاملة أو الرخصة أو القطعة" value="${esc(q)}"><div class="row" style="margin:8px 0"><button class="s" id="xl">تصدير Excel</button><span style="font-size:12px;color:var(--mu)">${L.length} معاينة</span></div>`+L.map(r=>`<div class="card"><b>${esc(r.data.owner)||"—"}</b> <span class="pill">${ST[r.status]}${r.pending?" – بانتظار المزامنة":""}</span><div style="font-size:12px;color:var(--mu)">معاملة: ${esc(r.data.txn)||"—"} | رخصة: ${esc(r.data.permit)||"—"} | قطعة: ${esc(r.data.parcel)||"—"}<br>المساح: ${esc(r.name||r.data.surveyor)} | ${r.at?new Date(r.at).toLocaleString("ar-SA"):""}${r.gps?` | GPS ${(+r.gps.lat).toFixed(5)}, ${(+r.gps.lng).toFixed(5)}`:""}</div><div class="row">${user.role=="admin"||(r.sid==user.id&&["draft","rejected"].includes(r.status))?`<button class="s" data-e="${r.id}">${r.status=="draft"?"استكمال":"تعديل"}</button>`:""}<button class="s" data-v="${r.id}">التقرير</button><button class="s" data-f="${r.id}">PDF</button>${user.role!="surveyor"&&r.status=="sent"?`<button data-a="${r.id}">اعتماد</button><button class="d" data-r="${r.id}">رفض</button>`:""}${user.role=="admin"?`<button class="d" data-x="${r.id}">حذف</button>`:""}</div></div>`).join("")||"<p>لا توجد معاينات.</p>";
+ $("#main").innerHTML=`<input type="text" id="sq" placeholder="بحث برقم المعاملة أو الرخصة أو القطعة" value="${esc(q)}"><div class="row" style="margin:8px 0"><button class="s" id="xl">تصدير Excel</button><span style="font-size:12px;color:var(--mu)">${L.length} معاينة</span></div>`+L.map(r=>`<div class="card"><b>${esc(r.data.owner)||"—"}</b> <span class="pill">${ST[r.status]}${r.pending?" – بانتظار المزامنة":""}</span><div style="font-size:12px;color:var(--mu)">معاملة: ${esc(r.data.txn)||"—"} | رخصة: ${esc(r.data.permit)||"—"} | قطعة: ${esc(r.data.parcel)||"—"}<br>المساح: ${esc(r.name||r.data.surveyor)} | ${r.at?new Date(r.at).toLocaleString("ar-SA"):""}${r.gps?` | GPS ${(+r.gps.lat).toFixed(5)}, ${(+r.gps.lng).toFixed(5)}`:""}${distTxt(r)}</div><div class="row">${user.role=="admin"||(r.sid==user.id&&["draft","rejected"].includes(r.status))?`<button class="s" data-e="${r.id}">${r.status=="draft"?"استكمال":"تعديل"}</button>`:""}<button class="s" data-v="${r.id}">التقرير</button><button class="s" data-f="${r.id}">PDF</button>${user.role!="surveyor"&&r.status=="sent"?`<button data-a="${r.id}">اعتماد</button><button class="d" data-r="${r.id}">رفض</button>`:""}${user.role=="admin"?`<button class="d" data-x="${r.id}">حذف</button>`:""}</div></div>`).join("")||"<p>لا توجد معاينات.</p>";
  const f=id=>recs.find(r=>r.id==id),st=async(id,s)=>{await sb.from("inspections").update({status:s}).eq("id",id);await load();list()};
  $("#sq").oninput=e=>{q=e.target.value;list();$("#sq").focus()};
  $("#xl").onclick=()=>{const rows=L.map(r=>({"رقم المعاملة":r.data.txn,"المالك":r.data.owner,"رقم الرخصة":r.data.permit,"رقم القطعة":r.data.parcel,"الحي":r.data.dist,"الحالة":ST[r.status],"المساح":r.name||r.data.surveyor,"GPS":r.gps?r.gps.lat+","+r.gps.lng:"","التاريخ":r.at||""}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),"المعاينات");XLSX.writeFile(wb,"inspections.xlsx")};
