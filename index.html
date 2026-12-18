@@ -40,7 +40,7 @@ const LOGO="logo.png";
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const LS={g(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},s(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{alert("مساحة التخزين ممتلئة");return false}}};
 const ROLES={surveyor:"مساح",reviewer:"مراجع",admin:"مدير النظام"},ST={draft:"مسودة",sent:"مرسلة",approved:"معتمدة",rejected:"مرفوضة"};
-const TYPES=["عمارة سكنية","غيلا","سكني تجاري","مركز تجاري","أخرى"];
+const TYPES=["عمارة سكنية","فيلا","سكني تجاري","مركز تجاري","أخرى"];
 const RET=[["n","شمال"],["e","شرق"],["w","غرب"],["s","جنوب"]];
 const FL=[["b","بدروم"],["p","طابق مواقف"],["g","طابق أرضي"],["m","طابق ميزانين"],["f","طابق أول"],["r","طابق متكرر"],["a","ملحق علوي"]];
 const QS=["هل عدد الأدوار مطابق","هل تم تهيئة المواقف الداخلية والخارجية","هل تم تشطيب الواجهات الخارجية (تركيب الشبابيك والأبواب ...إلخ)","هل ألوان الواجهات متوافقة مع الواجهات المعتمدة في الترخيص","هل تم الانتهاء من بيت الدرج والمصعد والممرات","هل تم تركيب عدادات الكهرباء للموقع","عدم وجود مظلات أو هناجر خارج حدود الملكية"];
@@ -136,7 +136,7 @@ h+=sec("2) الارتدادات",rows(RET,"ret"));
 h+=sec("3) دراسة الموقع حسب الرخصة والخرائط المعتمدة من واقع الطبيعة",rows(FL,"fl")+`<div class="it rd" style="display:grid;gap:6px">${rad("vd","verdict","ok","المبنى مستوفي بعد مطابقة الرخصة والخرائط المعتمدة",r.verdict)}${rad("vd","verdict","no","المبنى غير مستوفي بعد مطابقة الرخصة والخرائط المعتمدة",r.verdict)}</div>`);
 h+=sec("4) الملاحظات العامة",`<textarea rows="4" data-k="notes">${esc(r.notes)}</textarea>`);
 h+=sec("5) أسئلة التحقق",QS.map((x,i)=>`<div class="it"><b>${i+1}. ${x}</b><div class="rd">${rad("q"+i,"q."+i,"y","نعم",r.q[i])}${rad("q"+i,"q."+i,"n","لا",r.q[i])}</div></div>`).join(""));
-h+=sec("6) المساح",`<label class="f">اسم المساح<input type="text" data-k="surveyor" value="${esc(r.surveyor)}"></label><canvas id="sg" width="600" height="220"></canvas><button class="s" id="cs" style="margin-top:6px">مسح التوقيع</button>`);
+h+=sec("6) المساح",`<label class="f">اسم المساح<input type="text" data-k="surveyor" value="${esc(r.surveyor)}"></label><canvas id="sg" width="600" height="220"></canvas><div class="row" style="margin-top:6px"><button class="s" id="cs">مسح التوقيع</button><button class="s" id="ssv">حفظ توقيعي في هذا الجهاز</button><button class="s" id="sus">استخدام توقيعي المحفوظ</button></div><div id="sgm" style="font-size:12px;color:var(--mu)"></div>`);
 h+=sec("7) الصور الفوتوغرافية للمبنى",`<div class="g2">${PH.map((x,i)=>`<div><div style="font-size:12px;margin-bottom:3px">${x}</div><label class="ph" id="p${i}">${r.photos[i]?`<img src="${r.photos[i]}">`:"التقاط / اختيار صورة"}<input type="file" accept="image/*" data-p="${i}" class="hide"></label></div>`).join("")}</div><div class="row" style="margin-top:8px"><span style="font-size:12px;color:var(--mu)">الكاميرا أو المعرض يظهران عند الضغط على الخانة.</span></div>`);
 h+=`<div class="row"><button id="sd" class="s">حفظ كمسودة</button><button id="sn">حفظ وإرسال</button><button id="pv" class="s">معاينة التقرير</button><button id="xp">تصدير PDF</button></div>`;
 $("#main").innerHTML=h;
@@ -146,10 +146,13 @@ sign();fillTx(true);
 $("#sd").onclick=()=>commit("draft");$("#sn").onclick=()=>{if(!cur.txn){alert("أدخل رقم المعاملة");return}commit("sent")};$("#pv").onclick=()=>show(cur);$("#xp").onclick=()=>{show(cur);exportPdf()}}
 function pic(i){const f=i.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),s=Math.min(1,900/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);const n=+i.dataset.p;cur.photos[n]=c.toDataURL("image/jpeg",.7);$("#p"+n).innerHTML=`<img src="${cur.photos[n]}">`;$("#p"+n).appendChild(i)};im.src=URL.createObjectURL(f)}
 function sign(){const c=$("#sg"),x=c.getContext("2d");x.lineWidth=3;x.lineCap="round";x.strokeStyle="#000";let d=0;
-if(cur.sig){const im=new Image();im.onload=()=>x.drawImage(im,0,0,600,220);im.src=cur.sig}
+const SK="jed_sig_"+user.id,gs=()=>{try{return localStorage.getItem(SK)||""}catch{return""}},draw=u=>{const im=new Image();im.onload=()=>{x.clearRect(0,0,600,220);x.drawImage(im,0,0,600,220)};im.src=u},m=t=>{$("#sgm").textContent=t};
+if(cur.sig)draw(cur.sig);else if(gs()&&(!cur.sid||cur.sid==user.id)){cur.sig=gs();draw(cur.sig);m("تم وضع توقيعك المحفوظ تلقائياً")}
+$("#ssv").onclick=()=>{if(!cur.sig)return m("وقّع أولاً ثم اضغط حفظ");try{localStorage.setItem(SK,cur.sig);m("تم حفظ توقيعك في هذا الجهاز، وسيوضع تلقائياً في معايناتك الجديدة")}catch{m("تعذر الحفظ")}};
+$("#sus").onclick=()=>{const u=gs();if(!u)return m("لا يوجد توقيع محفوظ، وقّع ثم اضغط «حفظ توقيعي»");cur.sig=u;draw(u);m("تم استخدام توقيعك المحفوظ")};
 const p=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*600/b.width,(e.clientY-b.top)*220/b.height]};
 c.onpointerdown=e=>{d=1;const[a,b]=p(e);x.beginPath();x.moveTo(a,b)};c.onpointermove=e=>{if(!d)return;const[a,b]=p(e);x.lineTo(a,b);x.stroke()};c.onpointerup=c.onpointerleave=()=>{if(d){d=0;cur.sig=c.toDataURL()}};
-$("#cs").onclick=()=>{x.clearRect(0,0,600,220);cur.sig=""}}
+$("#cs").onclick=()=>{x.clearRect(0,0,600,220);cur.sig="";m("")}}
 
 function commit(s){const go=async g=>{if(g)cur.gps=g;cur.status=s;cur.sid=cur.sid||user.id;const p=pend();p[cur.id]={...cur};if(!setPend(p))return;
  if(navigator.onLine){await sync()}await load();alert(pend()[cur.id]?"حُفظت محلياً وستُزامن عند عودة الاتصال":(s=="draft"?"تم حفظ المسودة":"تم الحفظ والإرسال"));cur=null;tab="list";render()};
@@ -206,7 +209,7 @@ const p1=`<div class="pg">${CR}<h1>تقرير معاينه لإصدار شهاد
 <table class="t">${w([19,16,16,16,16,17])}
 <tr><th>اسم المالك</th><td class="v" colspan="3">${v("owner")}</td><th>رقم المعاملة</th><td class="v">${v("txn")}</td></tr>
 <tr><th>اسم المكتب الهندسي المفوض</th><td class="v" colspan="3">${v("office")}</td><th>رقم الجوال</th><td class="v">${v("phone")}</td></tr>
-<tr><th>نوع العقار</th>${TYPES.map((t,i)=>`<td class="c" style="font-weight:normal">${cb(r.type==t)} ${i<4?t:"أخرى "+(r.type=="أخرى"&&r.typeOther?E(r.typeOther):"..............")}</td>`).join("")}</tr>
+<tr><th>نوع العقار</th>${TYPES.map((t,i)=>`<td class="c" style="font-weight:normal">${cb((r.type=="غيلا"?"فيلا":r.type)==t)} ${i<4?t:"أخرى "+(r.type=="أخرى"&&r.typeOther?E(r.typeOther):"..............")}</td>`).join("")}</tr>
 <tr><th>رقم تصريح البناء ( بلدي )</th><td class="v">${v("permit")}</td><th>رقم الصك</th><td class="v">${v("deed")}</td><th>تاريخ الصك</th><td class="v">${D(r.deedDate)}</td></tr>
 <tr><th>تاريخ تصريح البناء</th><td class="v">${D(r.permitDate)}</td><th>رقم المخطط</th><td class="v">${v("plan")}</td><th>رقم القطعة</th><td class="v">${v("parcel")}</td></tr>
 <tr><th>البلدية</th><td class="v">${v("muni")}</td><th>الحي</th><td class="v">${v("dist")}</td><th>الشارع</th><td class="v">${v("street")}</td></tr></table>
